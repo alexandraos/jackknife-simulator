@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>18-Wheeler Parking Simulator: Mobile</title>
+    <style>
+        body {
+            margin: 0;
+            background: #2c3e50;
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none; /* Prevent browser gestures */
+        }
+        canvas {
+            background: #34495e;
+            box-shadow: 0 0 30px rgba(0,0,0,0.6);
+            border-radius: 4px;
+            border: 2px solid #2c3e50;
+        }
+        #ui {
+            position: absolute;
+            top: 20px;
+            text-align: center;
+            pointer-events: none;
+            width: 100%;
+            z-index: 10;
+        }
+        h1 { margin: 0; font-size: 28px; text-shadow: 2px 2px 0px #000; letter-spacing: 1px; }
+        p { margin: 5px 0; font-size: 16px; color: #bdc3c7; text-shadow: 1px 1px 0px #000; }
+        .controls {
+            display: inline-block;
+            margin-top: 10px;
+            font-family: monospace;
+            background: rgba(0,0,0,0.6);
+            padding: 8px 16px;
+            border-radius: 20px;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        #level-info {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(0,0,0,0.5);
+            padding: 10px;
+            border-radius: 8px;
+            font-weight: bold;
+            color: #f1c40f;
+        }
+        #message-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            display: none;
+            z-index: 20;
+        }
+        #message-overlay h2 {
+            font-size: 48px;
+            margin: 0 0 20px 0;
+            text-shadow: 0 0 10px rgba(0,0,0,0.5);
+        }
+        button {
+            pointer-events: auto;
+            background: #27ae60;
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            font-size: 18px;
+            border-radius: 5px;
+            cursor: pointer;
+            box-shadow: 0 4px #1e8449;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+        button:active {
+            box-shadow: 0 2px #1e8449;
+            transform: translateY(2px);
+        }
+        
+        /* --- MOBILE CONTROLS --- */
+        #mobile-controls {
+            display: none; /* Hidden by default on desktop */
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 100%; /* Cover full screen to catch touches if needed, but we use bottom alignment */
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        .control-group {
+            position: absolute;
+            bottom: 30px;
+            display: flex;
+            gap: 20px;
+            pointer-events: auto;
+        }
+
+        .left-controls { 
+            left: 30px; 
+            align-items: center;
+        }
+        
+        .right-controls { 
+            right: 30px; 
+            align-items: flex-end;
+        }
+
+        .touch-btn {
+            width: 70px;
+            height: 70px;
+            background: rgba(255, 255, 255, 0.15);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            color: white;
+            font-size: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(4px);
+            transition: transform 0.1s, background 0.1s;
+        }
+
+        .touch-btn:active, .touch-btn.active {
+            background: rgba(255, 255, 255, 0.4);
+            transform: scale(0.95);
+            border-color: rgba(255, 255, 255, 0.8);
+        }
+
+        .btn-brake {
+            border-radius: 12px;
+            width: 80px;
+            height: 60px;
+            background: rgba(231, 76, 60, 0.4);
+            border-color: rgba(231, 76, 60, 0.6);
+            font-size: 16px; 
+            font-weight: bold;
+            margin-bottom: 5px; /* Align slightly with arrows */
+        }
+        
+        .btn-brake:active, .btn-brake.active {
+            background: rgba(231, 76, 60, 0.7);
+        }
+
+        .vertical-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            align-items: center;
+        }
+
+        /* Show mobile controls on touch devices or small screens */
+        @media (hover: none) and (pointer: coarse), (max-width: 800px) {
+            #mobile-controls { display: block; }
+            .controls { display: none; } /* Hide keyboard text */
+            h1 { font-size: 20px; }
+            p { font-size: 14px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui">
+        <h1>JACKKNIFE SIMULATOR</h1>
+        <p>Park the trailer completely inside the YELLOW box.</p>
+        <div class="controls">WASD / Arrows to Drive | SPACE to Brake</div>
+    </div>
+
+    <div id="level-info">Level: <span id="level-num">1</span></div>
+
+    <div id="message-overlay">
+        <h2 id="msg-text">PARKED!</h2>
+        <button onclick="generateLevel()">Next Level</button>
+    </div>
+
+    <!-- Mobile Controls -->
+    <div id="mobile-controls">
+        <div class="control-group left-controls">
+            <div class="touch-btn" data-key="a">←</div>
+            <div class="touch-btn" data-key="d">→</div>
+        </div>
+        <div class="control-group right-controls">
+            <div class="touch-btn btn-brake" data-key="space">BRAKE</div>
+            <div class="vertical-stack">
+                <div class="touch-btn" data-key="w">↑</div>
+                <div class="touch-btn" data-key="s">↓</div>
+            </div>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const uiLevel = document.getElementById('level-num');
+    const msgOverlay = document.getElementById('message-overlay');
+    const msgText = document.getElementById('msg-text');
+
+    // Resize canvas
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    // Handle resize dynamically
+    window.addEventListener('resize', () => {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    });
+
+    // --- CONFIGURATION ---
+    const CONFIG = {
+        truckWidth: 34,
+        truckLength: 60,
+        trailerWidth: 36,
+        trailerLength: 110,
+        hitchOffset: 20,     
+        maxSpeed: 4,
+        acceleration: 0.15,
+        friction: 0.96,
+        turnSpeed: 0.05,
+        maxJackknifeAngle: 1.9, 
+        parkingTolerance: 15,
+        angleTolerance: 0.15
+    };
+
+    let level = 1;
+    let isGameActive = true;
+    let particles = [];
+
+    // --- GAME STATE ---
+    const keys = { w: false, a: false, s: false, d: false, space: false };
+    
+    let truck = { x: 0, y: 0, angle: 0, speed: 0, steeringAngle: 0, color: '#e74c3c' };
+    let trailer = { x: 0, y: 0, angle: 0 };
+    let target = { x: 0, y: 0, w: 160, h: 70, angle: 0 };
+    let obstacles = [];
+
+    // --- UTILS ---
+    function normalizeAngle(angle) {
+        while (angle <= -Math.PI) angle += Math.PI * 2;
+        while (angle > Math.PI) angle -= Math.PI * 2;
+        return angle;
+    }
+
+    // --- INPUT (KEYBOARD) ---
+    window.addEventListener('keydown', (e) => {
+        const key = e.key.toLowerCase();
+        if (key === 'w' || key === 'arrowup') keys.w = true;
+        if (key === 's' || key === 'arrowdown') keys.s = true;
+        if (key === 'a' || key === 'arrowleft') keys.a = true;
+        if (key === 'd' || key === 'arrowright') keys.d = true;
+        if (key === ' ') keys.space = true;
+    });
+
+    window.addEventListener('keyup', (e) => {
+        const key = e.key.toLowerCase();
+        if (key === 'w' || key === 'arrowup') keys.w = false;
+        if (key === 's' || key === 'arrowdown') keys.s = false;
+        if (key === 'a' || key === 'arrowleft') keys.a = false;
+        if (key === 'd' || key === 'arrowright') keys.d = false;
+        if (key === ' ') keys.space = false;
+    });
+
+    // --- INPUT (TOUCH) ---
+    const touchBtns = document.querySelectorAll('.touch-btn');
+    
+    touchBtns.forEach(btn => {
+        const key = btn.dataset.key;
+        
+        const startAction = (e) => {
+            e.preventDefault(); // Prevent scroll/zoom
+            keys[key] = true;
+            btn.classList.add('active');
+        };
+
+        const endAction = (e) => {
+            e.preventDefault();
+            keys[key] = false;
+            btn.classList.remove('active');
+        };
+
+        btn.addEventListener('touchstart', startAction, { passive: false });
+        btn.addEventListener('touchend', endAction, { passive: false });
+        btn.addEventListener('mousedown', startAction); // For testing on desktop mouse
+        btn.addEventListener('mouseup', endAction);
+        btn.addEventListener('mouseleave', endAction);
+    });
+
+    // Prevent default touch actions on canvas
+    canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+    canvas.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+
+    // --- LEVEL GENERATION ---
+    window.generateLevel = function() {
+        level++;
+        uiLevel.innerText = level;
+        msgOverlay.style.display = 'none';
+        isGameActive = true;
+        particles = [];
+
+        // 1. Reset Truck Position (Left side)
+        truck.x = 100;
+        truck.y = canvas.height / 2;
+        truck.angle = 0;
+        truck.speed = 0;
+        truck.color = '#e74c3c';
+
+        // 2. Reset Trailer Position
+        trailer.x = truck.x - CONFIG.trailerLength - CONFIG.hitchOffset;
+        trailer.y = truck.y;
+        trailer.angle = 0;
+
+        // 3. Generate Target
+        const margin = 80;
+        target.w = 160; 
+        target.h = 70;
+        
+        // Ensure target stays within mobile bounds
+        target.x = (canvas.width / 2) + Math.random() * (canvas.width / 2 - margin * 2);
+        if (target.x + target.w/2 > canvas.width) target.x = canvas.width - target.w - 20;
+        
+        target.y = margin + Math.random() * (canvas.height - margin * 2);
+        
+        const rotStep = Math.floor(Math.random() * 4);
+        target.angle = rotStep * (Math.PI / 2);
+
+        // 4. Generate Random Obstacles
+        obstacles = [];
+        const numObstacles = 2 + Math.floor(Math.random() * 3); 
+
+        for (let i = 0; i < numObstacles; i++) {
+            let obs = {
+                x: 250 + Math.random() * (canvas.width - 300),
+                y: 100 + Math.random() * (canvas.height - 200),
+                w: 40 + Math.random() * 60,
+                h: 40 + Math.random() * 100
+            };
+
+            const distToTarget = Math.hypot(obs.x - target.x, obs.y - target.y);
+            const distToTruck = Math.hypot(obs.x - truck.x, obs.y - truck.y);
+
+            if (distToTarget > 200 && distToTruck > 200) {
+                obstacles.push(obs);
+            }
+        }
+    };
+
+    function initGame() {
+        level = 0;
+        generateLevel();
+    }
+
+    // --- PHYSICS ---
+    function updatePhysics() {
+        if (!isGameActive) return;
+
+        // 1. Input & Speed
+        if (keys.w) truck.speed += CONFIG.acceleration;
+        if (keys.s) truck.speed -= CONFIG.acceleration;
+        truck.speed *= CONFIG.friction;
+        if (keys.space) truck.speed *= 0.9;
+        
+        if (Math.abs(truck.speed) < 0.01) truck.speed = 0;
+        if (truck.speed > CONFIG.maxSpeed) truck.speed = CONFIG.maxSpeed;
+        if (truck.speed < -CONFIG.maxSpeed/2) truck.speed = -CONFIG.maxSpeed/2;
+
+        // 2. Steering with Jackknife Constraint
+        if (Math.abs(truck.speed) > 0.1) {
+            let proposedAngle = truck.angle;
+            
+            if (keys.a) proposedAngle -= CONFIG.turnSpeed * Math.sign(truck.speed);
+            if (keys.d) proposedAngle += CONFIG.turnSpeed * Math.sign(truck.speed);
+
+            let diff = normalizeAngle(proposedAngle - trailer.angle);
+
+            if (Math.abs(diff) < CONFIG.maxJackknifeAngle) {
+                truck.angle = proposedAngle;
+                truck.color = '#e74c3c';
+            } else {
+                truck.speed *= 0.9; 
+                truck.color = '#c0392b'; 
+            }
+        }
+
+        // 3. Move Truck
+        truck.x += Math.cos(truck.angle) * truck.speed;
+        truck.y += Math.sin(truck.angle) * truck.speed;
+
+        // 4. Move Trailer
+        const hitchX = truck.x - Math.cos(truck.angle) * CONFIG.hitchOffset;
+        const hitchY = truck.y - Math.sin(truck.angle) * CONFIG.hitchOffset;
+
+        const targetAngle = Math.atan2(hitchY - trailer.y, hitchX - trailer.x);
+        
+        trailer.angle = targetAngle;
+        trailer.x = hitchX - Math.cos(trailer.angle) * CONFIG.trailerLength;
+        trailer.y = hitchY - Math.sin(trailer.angle) * CONFIG.trailerLength;
+
+        checkCollisions();
+        checkWin();
+    }
+
+    // --- COLLISION ---
+    function checkCollisions() {
+        if (truck.x < 0 || truck.x > canvas.width || truck.y < 0 || truck.y > canvas.height) resetPos();
+        
+        for (let obs of obstacles) {
+            if (pointInRect(truck.x, truck.y, obs)) resetPos();
+            if (pointInRect(trailer.x, trailer.y, obs)) resetPos();
+        }
+    }
+
+    function pointInRect(px, py, rect) {
+        return (px > rect.x && px < rect.x + rect.w && py > rect.y && py < rect.y + rect.h);
+    }
+
+    function resetPos() {
+        truck.speed = -truck.speed * 0.5; 
+        truck.x -= Math.cos(truck.angle) * 10;
+        truck.y -= Math.sin(truck.angle) * 10;
+    }
+
+    // --- WIN CONDITION ---
+    function checkWin() {
+        const dx = trailer.x - target.x;
+        const dy = trailer.y - target.y;
+        
+        const localX = dx * Math.cos(-target.angle) - dy * Math.sin(-target.angle);
+        const localY = dx * Math.sin(-target.angle) + dy * Math.cos(-target.angle);
+        
+        const angleDiff = Math.abs(normalizeAngle(trailer.angle - target.angle));
+        
+        const tCenterX = trailer.x + Math.cos(trailer.angle) * (CONFIG.trailerLength/2);
+        const tCenterY = trailer.y + Math.sin(trailer.angle) * (CONFIG.trailerLength/2);
+
+        const dist = Math.hypot(tCenterX - target.x, tCenterY - target.y);
+        
+        if (dist < CONFIG.parkingTolerance && angleDiff < CONFIG.angleTolerance && Math.abs(truck.speed) < 0.1) {
+            winGame();
+        }
+    }
+
+    function winGame() {
+        isGameActive = false;
+        msgText.innerText = "EXCELLENT!";
+        msgOverlay.style.display = 'block';
+        createConfetti();
+    }
+
+    // --- CONFETTI SYSTEM ---
+    function createConfetti() {
+        for(let i=0; i<150; i++) {
+            particles.push({
+                x: canvas.width/2,
+                y: canvas.height/2,
+                vx: (Math.random() - 0.5) * 15,
+                vy: (Math.random() - 0.5) * 15,
+                life: 1.0,
+                color: `hsl(${Math.random()*360}, 100%, 50%)`,
+                size: Math.random() * 8 + 4
+            });
+        }
+    }
+
+    function updateParticles() {
+        for(let i=0; i<particles.length; i++) {
+            let p = particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.vy += 0.2; 
+            p.vx *= 0.95; 
+            p.life -= 0.01;
+        }
+        particles = particles.filter(p => p.life > 0);
+    }
+
+    function drawParticles() {
+        for(let p of particles) {
+            ctx.fillStyle = p.color;
+            ctx.globalAlpha = p.life;
+            ctx.fillRect(p.x, p.y, p.size, p.size);
+        }
+        ctx.globalAlpha = 1.0;
+    }
+
+    // --- DRAWING ---
+    function drawRectCentered(w, h, color) {
+        ctx.fillStyle = color;
+        ctx.fillRect(-w/2, -h/2, w, h);
+    }
+
+    function draw() {
+        ctx.fillStyle = "#34495e";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Draw Target
+        ctx.save();
+        ctx.translate(target.x, target.y);
+        ctx.rotate(target.angle);
+        ctx.strokeStyle = "#f1c40f";
+        ctx.lineWidth = 4;
+        ctx.setLineDash([10, 10]);
+        ctx.strokeRect(-target.w/2, -target.h/2, target.w, target.h);
+        ctx.fillStyle = "rgba(241, 196, 15, 0.1)";
+        ctx.fillRect(-target.w/2, -target.h/2, target.w, target.h);
+        
+        ctx.fillStyle = "#f1c40f";
+        ctx.globalAlpha = 0.5;
+        ctx.beginPath();
+        ctx.moveTo(target.w/2 + 10, 0);
+        ctx.lineTo(target.w/2 - 10, -10);
+        ctx.lineTo(target.w/2 - 10, 10);
+        ctx.fill();
+        ctx.globalAlpha = 1.0;
+        ctx.restore();
+
+        // Draw Obstacles
+        ctx.fillStyle = "#7f8c8d";
+        for (let obs of obstacles) {
+            ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+            ctx.strokeStyle = "#2c3e50";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
+        }
+
+        // --- TRAILER ---
+        ctx.save();
+        ctx.translate(trailer.x, trailer.y);
+        ctx.rotate(trailer.angle);
+        
+        ctx.fillStyle = "#111";
+        ctx.fillRect(-8, -CONFIG.trailerWidth/2 - 4, 16, 8);
+        ctx.fillRect(-8, CONFIG.trailerWidth/2 - 4, 16, 8);
+
+        ctx.fillStyle = "#ecf0f1"; 
+        ctx.fillRect(0, -CONFIG.trailerWidth/2, CONFIG.trailerLength, CONFIG.trailerWidth);
+        
+        ctx.strokeStyle = "#bdc3c7";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(0, -CONFIG.trailerWidth/2, CONFIG.trailerLength, CONFIG.trailerWidth);
+        ctx.beginPath();
+        ctx.moveTo(0, 0); ctx.lineTo(CONFIG.trailerLength, 0); 
+        ctx.stroke();
+        ctx.restore();
+
+
+        // --- HITCH CONNECTION ---
+        const hitchX = truck.x - Math.cos(truck.angle) * CONFIG.hitchOffset;
+        const hitchY = truck.y - Math.sin(truck.angle) * CONFIG.hitchOffset;
+
+        ctx.strokeStyle = "#111";
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(hitchX, hitchY);
+        ctx.lineTo(trailer.x, trailer.y);
+        ctx.stroke();
+
+        // --- TRUCK ---
+        ctx.save();
+        ctx.translate(truck.x, truck.y);
+        ctx.rotate(truck.angle);
+        
+        drawRectCentered(CONFIG.truckLength, CONFIG.truckWidth, truck.color);
+        
+        ctx.fillStyle = "#3498db";
+        ctx.fillRect(5, -CONFIG.truckWidth/2 + 2, 10, CONFIG.truckWidth - 4);
+
+        ctx.fillStyle = "#f1c40f";
+        ctx.fillRect(CONFIG.truckLength/2 - 2, -CONFIG.truckWidth/2 + 2, 2, 6);
+        ctx.fillRect(CONFIG.truckLength/2 - 2, CONFIG.truckWidth/2 - 8, 2, 6);
+
+        ctx.restore();
+
+        ctx.fillStyle = "#000";
+        ctx.beginPath();
+        ctx.arc(hitchX, hitchY, 4, 0, Math.PI*2);
+        ctx.fill();
+
+        drawParticles();
+    }
+
+    function loop() {
+        updatePhysics();
+        updateParticles();
+        draw();
+        requestAnimationFrame(loop);
+    }
+
+    initGame();
+    loop();
+
+</script>
+</body>
+</html>
